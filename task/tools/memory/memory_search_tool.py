@@ -1,10 +1,20 @@
 import json
+from itertools import groupby
+from operator import attrgetter
 from typing import Any
 
 from task.tools.base import BaseTool
 from task.tools.memory._models import MemoryData
 from task.tools.memory.memory_store import LongTermMemoryStore
 from task.tools.models import ToolCallParams
+
+_DESCRIPTION = """\
+Use this tool to retrieve relevant long-term memories about the user via semantic 
+search. Apply it when you need to recall user preferences, personal details, goals, 
+or context previously stored to personalize responses or maintain continuity. 
+Avoid using for general knowledge or session-specific data—search only for 
+information explicitly saved about the user.
+"""
 
 
 class SearchMemoryTool(BaseTool):
@@ -20,31 +30,53 @@ class SearchMemoryTool(BaseTool):
 
     @property
     def name(self) -> str:
-        # TODO: provide self-descriptive name
-        raise NotImplementedError()
+        return "long_term_memory_search_tool"
 
     @property
     def description(self) -> str:
-        # TODO: provide tool description that will help LLM to understand when to use this tools and cover 'tricky'
-        #  moments (not more 1024 chars)
-        raise NotImplementedError()
+        return _DESCRIPTION
 
     @property
     def parameters(self) -> dict[str, Any]:
-        # TODO: provide tool parameters JSON Schema:
-        #  - query is string, description: "The search query. Can be a question or keywords to find relevant memories", required
-        #  - top_k is integer, description: "Number of most relevant memories to return.", minimum is 1, maximum is 20, default is 5
-        raise NotImplementedError()
-
+        return {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "The search query. Can be a question or keywords to find relevant memories."
+                },
+                "top_k": {
+                    "type": "integer",
+                    "description": "Number of most relevant memories to return",
+                    "default": 5,
+                    "minimum": 1,
+                    "maximum": 20
+                }
+            },
+            "required": ["query"]
+        }
 
     async def _execute(self, tool_call_params: ToolCallParams) -> str:
-        #TODO:
-        # 1. Load arguments with `json`
-        # 2. Get `query` from arguments
-        # 3. Get `top_k` from arguments, default is 5
-        # 4. Call `memory_store` `search_memories` (we will implement logic in `memory_store` later)
-        # 5. If results are empty then set `final_result` as "No memories found.",
-        #    otherwise iterate through results and collect content, category and topics (if preset) in markdown format
-        # 6. Add result to stage as markdown text
-        # 7. Return result
-        raise NotImplementedError()
+        arguments = json.loads(tool_call_params.tool_call.function.arguments)
+        query = arguments["query"]
+        top_k = arguments.get("top_k", 5)
+        result = await self.memory_store.search_memories(tool_call_params.api_key, query, top_k)
+        md_rows = []
+        if not result:
+            final_result = "No memories found."
+        else:
+            for category, group in groupby(
+                    sorted(result, key=lambda entry: (entry.category, entry.importance)),
+                    key=attrgetter("category")
+            ):
+                md_rows.append(f"# {category}")
+                for memory_entry in group:
+                    md_rows.append(f"### ID\n{memory_entry.id}")
+                    md_rows.append(f"### IMPORTANCE\n{memory_entry.importance}")
+                    md_rows.append(f"### CONTENT\n{memory_entry.content}")
+                    md_rows.append(f"### TOPICS\n{", ".join(memory_entry.topics)}")
+                    md_rows.append("\n\n")
+                md_rows.append("\n\n")
+            final_result = "\n".join(md_rows)
+        tool_call_params.stage.append_content(final_result)
+        return final_result

@@ -4,6 +4,13 @@ from task.tools.base import BaseTool
 from task.tools.memory.memory_store import LongTermMemoryStore
 from task.tools.models import ToolCallParams
 
+_DESCRIPTION = """\
+Use this tool to permanently delete all long-term user memories from the system. 
+Apply only when the user requests full data removal or privacy reset. 
+This action cannot be undone—ensure confirmation before proceeding. Do not use for 
+partial or temporary data deletion; it erases all stored user-specific information.
+"""
+
 
 class DeleteMemoryTool(BaseTool):
     """
@@ -18,23 +25,21 @@ class DeleteMemoryTool(BaseTool):
 
     @property
     def name(self) -> str:
-        # TODO: provide self-descriptive name
-        raise NotImplementedError()
+        return "long_term_memory_delete_tool"
 
     @property
     def description(self) -> str:
-        # TODO: provide tool description that will help LLM to understand when to use this tools and cover 'tricky'
-        #  moments (not more 1024 chars)
-        raise NotImplementedError()
+        return _DESCRIPTION
 
     @property
     def parameters(self) -> dict[str, Any]:
-        # TODO: provide tool parameters JSON Schema with empty properties
-        raise NotImplementedError()
+        return {
+            "type": "object",
+            "properties": {},
+            "required": []
+        }
 
     async def _execute(self, tool_call_params: ToolCallParams) -> str:
-        #TODO:
-        # 1. Call `memory_store` `delete_all_memories` (we will implement logic in `memory_store` later
-        # 2. Add result to stage
-        # 3. Return result
-        raise NotImplementedError()
+        result = await self.memory_store.delete_all_memories(tool_call_params.api_key)
+        tool_call_params.stage.append_content(result)
+        return result

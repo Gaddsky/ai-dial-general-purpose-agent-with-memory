@@ -24,6 +24,8 @@ class BaseTool(ABC):
             else:
                 msg.content = StrictStr(result)
         except Exception as e:
+            import traceback
+            print(traceback.format_exc())
             msg.content = StrictStr(f"ERROR during tool call execution:\n {e}")
 
         return msg
